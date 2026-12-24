@@ -1,0 +1,119 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1.15in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo,microtype,booktabs,graphicx,amsmath,amsthm,pgfplots,caption,enumitem,xurl}
+\usepackage[hidelinks]{hyperref}
+\pgfplotsset{compat=1.16}
+\captionsetup{font=small,labelfont=bf}
+\newtheorem{proposition}{Proposition}
+\linespread{1.05}
+\title{\bfseries Look again, don't solve:\\[2pt]\large What a receipt's arithmetic can and cannot verify}
+\author{Navjot Singh}
+\date{December 2026 \quad$\cdot$\quad Preprint, not peer reviewed}
+\begin{document}
+\maketitle
+\begin{abstract}\noindent
+Receipts repeat their own information: items sum to a subtotal, tax follows from it, and both sum to a total. We ask what these rules can verify about a machine reading. We show that any single wrong amount is caught, that two can cancel unseen, and that a tax line at rate $r$ misses a matching shift of $d$ cents in subtotal and total with probability $\max(0,1-r|d|)$. On 32,000 degraded synthetic receipt images read by Tesseract, the full rules accepted 2 of 11,241 erroneous readings. What software did after a failed check mattered far more. Re-reading the image added no wrong acceptances in 1,790 rescues. Changing a number until the receipt balanced was wrong 58\% of the time, and every such result passed every check.
+\end{abstract}
+
+\section{Introduction}
+A receipt carries redundant information, and software that reads receipts can use it to catch its own misreadings. Passing the rules does not prove the reading is right. We ask: \emph{when amounts are misread, how often does the receipt still agree with itself?} We derive what each rule can and cannot see, measure how often an off-the-shelf OCR engine produces wrong readings that pass, and then test what happens when software acts on a failed check. The setting is a single-tax receipt with 5\% GST, as used in Alberta.
+
+\section{Related work}
+Verhoeff \cite{verhoeff} asked which typing errors a decimal check digit can catch; we ask the same of the redundancy a receipt already has. Official statistics has long checked records against linear balance rules, following Fellegi and Holt \cite{fh}. Scholtus \cite{scholtus} repairs simple typing errors that \emph{break} such rules; our subject is errors that break none. Recent extraction systems use arithmetic to validate what a model extracts \cite{hemmer}, and Lonkar \cite{lonkar} argues that critical amounts need their own acceptance gates. Closest to our concern, Paliwal et al.\ \cite{paliwal} show that vision-language models can replace a printed value with one that fits the surrounding arithmetic, so that the check passes. They study a reader that bends toward consistency; we study the blind region of the check itself. In a limited web search we found no exact account of that region for receipts, which is not proof that none exists.
+
+\section{Model and theory}
+A receipt has item amounts, a subtotal $S$, a tax $t$ and a total $T$, in whole cents. Rule set \textbf{A} requires $S+t=T$. \textbf{B} adds $t=\lfloor rS+\tfrac12\rfloor$ with $r=5\%$. \textbf{C} adds that the items sum to $S$. A \emph{silent failure} is a reading with at least one wrong amount in which every amount was parsed and every rule passes.
+
+\begin{proposition}Under C, a single wrong amount is always detected.\end{proposition}
+\begin{proof}Every amount is a term of at least one exact equality; changing one term breaks that equality.\end{proof}
+
+\begin{proposition}Under C, two wrong amounts can be undetectable at any magnitude.\end{proposition}
+\begin{proof}Raise one item by $d$ and lower another by $d$. No sum changes.\end{proof}
+
+\begin{proposition}Let $r=a/b$ in lowest terms and let subtotals be evenly spread over residues modulo $b$. Shift $S$ and $T$ by the same integer $d$, leaving $t$ unchanged. The share of receipts on which B still passes is exactly
+\[P_{\mathrm{blind}}(d)=\max\bigl(0,\;1-r|d|\bigr).\]\end{proposition}
+\begin{proof}Let $f$ be the fractional part of $rS+\frac12$. For $d>0$ the tax is unchanged exactly when $f+rd<1$. Over $b$ consecutive subtotals $f$ takes $b$ equally spaced values, of which $b(1-rd)$ satisfy this when $rd<1$. The case $d<0$ is symmetric.\end{proof}
+
+The tax line therefore resolves the subtotal only to about $1/r$ cents: \emph{a lower tax rate gives a blinder check} (Figure~\ref{fig:blind}). Exhaustive computation over 200,000 consecutive subtotals matches the formula.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.85\linewidth,height=5.2cm,xmin=0,xmax=22,ymin=0,ymax=1.02,
+ xlabel={shift $d$ (cents) applied to subtotal and total},ylabel={share undetected},
+ axis lines=left,ytick={0,.25,.5,.75,1},legend style={draw=none,font=\small}]
+\addplot[very thick,blue!70!black] coordinates {(0,1)(20,0)};
+\addplot[thick,gray] coordinates {(0,1)(7.692,0)};
+\addplot[thick,gray,dashed] coordinates {(0,1)(6.667,0)};
+\legend{5\% tax,13\% tax,15\% tax}
+\end{axis}\end{tikzpicture}
+\caption{Share of receipts on which the tax rule misses a matching shift (Proposition 3).}\label{fig:blind}
+\end{figure}
+
+\section{Experiment}
+We generated 32,000 synthetic receipts, 8,000 at each of four damage levels, with 2 to 8 items priced from \$0.50 to \$150 (log-uniform). Each was drawn in one of four typefaces and degraded by downscaling, blur, noise, contrast loss and JPEG compression, then read by Tesseract. A missing or unparseable line counts as detected. Before running we recorded three predictions: Propositions 1 and 3, and a guess that real OCR errors cluster enough to cause more silent failures under C than independent errors would.
+
+\subsection{The full rules rarely accept a wrong reading}
+Of 11,241 images with a wrong or missing amount, C accepted 2 (0.018\%; 95\% Clopper--Pearson interval 0.002--0.064\%). No single wrong amount passed.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Damage level & Amounts wrong$^{*}$ & Images with error & Passed A & Passed B & Passed C\\\midrule
+1 (mild) & 0.6\% & 1,508 & 13.9\% & 13.9\% & 0\\
+2 & 1.4\% & 1,573 & 32.6\% & 32.6\% & 1 image\\
+3 & 5.1\% & 2,790 & 40.9\% & 40.9\% & 0\\
+4 (severe) & 13.6\% & 5,370 & 23.9\% & 23.6\% & 1 image\\\bottomrule
+\end{tabular}
+\caption{Percentages under A, B, C are shares of images with an error. A and B never examine items. $^{*}$Among readings with the right number of lines.}
+\end{table}
+
+Both failures under C are the cancellation of Proposition 2: items \$1.69 and \$2.45 read as \$1.68 and \$2.46, and items \$11.23 and \$0.53 read as \$2.23 and \$9.53 (Figure~\ref{fig:fooled}).
+
+\begin{figure}[ht]\centering
+\fbox{\includegraphics[width=0.52\linewidth]{fooled.png}}
+\caption{An image whose wrong reading passes every rule. Tesseract read 11.23 as 2.23 and 0.53 as 9.53; the two errors are $-9.00$ and $+9.00$.}\label{fig:fooled}
+\end{figure}
+
+\subsection{The clustering guess was not supported}
+We compared C with a model that keeps each level's digit-confusion rates but corrupts every digit independently. It accepted 70 of 553,053 wrong receipts (0.013\%), inside the interval for the observed 0.018\%. Two events are too few to show a difference.
+
+\subsection{What software does next matters far more}
+The following tests were designed after seeing the results above and are exploratory. For a reading that fails C:
+\begin{itemize}[nosep]
+\item \textbf{Re-read}: run OCR again after other processing (in order: $1.5\times$ Lanczos upscaling, $3\times3$ median filter, unsharp mask, $0.75\times$ downscaling) and take the first reading that passes.
+\item \textbf{Repair a typo}: change one amount so that C passes, only if exactly one such change is a single digit substitution, insertion, deletion or neighbouring swap.
+\item \textbf{Force the balance}: make the smallest single-amount change that satisfies C.
+\end{itemize}
+Repair was tried only when every line had parsed.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Policy after a failed check & Accepted & Wrong among accepted & Wrong among newly accepted\\\midrule
+Send to a person & 7,777 & 0 & ---\\
+Re-read & 9,567 & 0 & 0 of 1,790\\
+Repair a typo & 8,455 & 15 (0.18\%) & 15 of 678 (2.2\%)\\
+\textbf{Force the balance} & 9,333 & \textbf{877 (9.4\%)} & \textbf{877 of 1,556 (56\%)}\\\bottomrule
+\end{tabular}
+\caption{All policies on the same first 12,000 images.}
+\end{table}
+
+All 877 wrong receipts pass every check. On all 32,000 images, forcing the balance was wrong in 2,423 of 4,209 repairs (58\%), and typo repair in 33 of 1,855 (1.8\%).
+
+\section{Discussion}
+A check is good evidence only while the reading was produced without it; solving for a value that passes uses up that evidence. In practice: (1) read and check every line, not only the summary; (2) after a failure, look at the image again (here 0 wrong in 1,790, 95\% upper bound 0.21\%); (3) never silently fill in a value because it balances; (4) record whether a value was read, re-read, repaired or typed. The re-reading result uses an engine that applies no receipt arithmetic and should not be assumed for one that does \cite{paliwal}.
+
+\section{Limitations}
+Receipts are synthetic, single-column and damaged in simulation, with no photographs, folds, handwriting, discounts or tax-exempt items. Only one engine (Tesseract 5.3.4) and one tax were tested. Real receipts may fail the rules even when read correctly, for example through per-line tax rounding. Two silent failures cannot describe which errors are typical. Re-reading and repair were added after the first results, and re-reading ran on 12,000 images. The literature search was limited.
+
+\section*{Code, data and AI disclosure}
+The generator, scripts, raw readings and predictions file accompany this paper; random seeds are fixed (Python 3.13, pytesseract 0.3.13, Pillow 13.0, NumPy 2.5). Claude Sonnet 5.6 (Anthropic) chose the question, searched the literature, derived the propositions, wrote and ran all code, analysed the results and drafted the text, at the request of the human author. Claude is not listed as an author. The human author is responsible for verifying the work before publication.
+
+\begin{thebibliography}{9}\small
+\bibitem{fh} I. P. Fellegi and D. Holt. A systematic approach to automatic edit and imputation. \emph{Journal of the American Statistical Association} 71(353):17--35, 1976.
+\bibitem{hemmer} A. Hemmer, M. Coustaty, N. Bartolo and J.-M. Ogier. Neurosymbolic information extraction from transactional documents. 2025. \url{https://arxiv.org/abs/2512.09666}
+\bibitem{lonkar} S. Lonkar. Human-centred, risk-constrained evaluation of financial document recognition. 2026. \url{https://arxiv.org/abs/2611.02775}
+\bibitem{paliwal} H. Paliwal, R. Kudum, R. Fatima, M. Corbett, T. Jiralerspong and S. Sarangi. When context changes the reading: causal audits of document transcription. 2026. \url{https://arxiv.org/abs/2612.00531}
+\bibitem{scholtus} S. Scholtus. Automatic correction of simple typing errors in numerical data with balance edits. Statistics Netherlands discussion paper 09046, 2009.
+\bibitem{verhoeff} J. Verhoeff. \emph{Error Detecting Decimal Codes}. Mathematical Centre Tract 29, Amsterdam, 1969.
+\end{thebibliography}
+\end{document}
