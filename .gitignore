@@ -1,0 +1,3 @@
+__pycache__/
+data/sub.jsonl
+data/*.json

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Look again, don't solve: what a receipt's arithmetic can and cannot verify"
+type: software
+authors:
+  - given-names: Navjot
+    family-names: Singh
+date-released: 2026-12-23
+repository-code: "https://github.com/NavjotSingh-ca/look-again-dont-solve"
